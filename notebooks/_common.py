@@ -92,14 +92,34 @@ class Workspace:
             "Numbers below validate the machinery only and say nothing about AU-AIR performance."
         )
 
+    def artifact_dir(self, subdir: str) -> Path:
+        """Resolve and create ``outputs/<subdir>/``, returning the directory path.
+
+        Used so every notebook writes its figures and JSON under ``outputs/<topic>/`` and never
+        into dataset directories.
+        """
+        target = self.layout.root / "outputs" / subdir
+        target.mkdir(parents=True, exist_ok=True)
+        print(f"artifact dir: {target.relative_to(self.root)}")
+        return target
+
     def save_json(self, name: str, obj: Any, subdir: str = "") -> Path:
         """Write ``outputs/<subdir>/<name>`` atomically and print where it went."""
         if not name.endswith(".json"):
             raise ValueError(f"artifact name must end with .json, got {name!r}")
         target = self.layout.root / "outputs" / subdir / name if subdir else self.layout.root / "outputs" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
         path = write_json(target, obj)
         print(f"artifact written: {path.relative_to(self.root)}")
         return path
+
+    def require_mode(self, mode: str) -> None:
+        """Assert the notebook is running in the given mode, else raise with an actionable message."""
+        if self.mode != mode:
+            raise RuntimeError(
+                f"this cell requires DATA MODE: {mode} but the notebook is in {self.mode} mode. "
+                "Run with the matching data available (see docs/operations/dataset_placement.md)."
+            )
 
     def metric_file(self, name: str) -> dict[str, Any] | None:
         """Parsed ``outputs/metrics/<name>``, or ``None`` when the pipeline has not produced it yet."""

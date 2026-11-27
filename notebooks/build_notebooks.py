@@ -1048,7 +1048,7 @@ for ax, (name, p) in zip(axes, [("fp32", ws.layout.fp32), ("int8_static", ws.lay
                 top = sorted(h.items(), key=lambda kv: -kv[1])[:8]
                 ax.bar([k for k, _ in top], [v for _, v in top])
                 ax.set_title(name, fontsize=9); ax.tick_params(axis="x", rotation=60, labelsize=7)
-plt.suptitle("Top operators per model"); plt.tight_layout(); plt.show(); C.save_fig(fig, "09_op_histograms.png")""",
+plt.suptitle(f"Top operators per model — {ws.mode_label}"); plt.tight_layout(); plt.show(); C.save_fig(fig, "09_op_histograms.png")""",
         md("## Measured latency comparison (identical conditions)\n"
            "Live benchmark of all three models on this host: warm-up, then repeated timed runs of the same input."),
         """import numpy as np, time

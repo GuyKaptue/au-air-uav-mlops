@@ -37,6 +37,7 @@ class TrainResult:
     epochs_run: int
     duration_s: float
     resumed_from_epoch: int = 0
+    validation_not_representative: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -64,6 +65,46 @@ def evaluate(
     if loss_fn is not None:
         out["loss"] = float(loss_fn(torch.from_numpy(logits), torch.from_numpy(y_true)).item())
     return out
+
+
+VALIDATION_NOT_REPRESENTATIVE = "VALIDATION_NOT_REPRESENTATIVE"
+
+
+def validate_split_adequacy(
+    class_names: list[str],
+    split_name: str,
+    per_class: dict[str, dict[str, Any]],
+    min_samples_per_class: int = 1,
+) -> dict[str, Any]:
+    """Assess whether a split can support an eight-class macro-averaged metric.
+
+    Returns a dict with ``adequate`` (bool), ``missing_classes`` (classes with zero support),
+    ``thin_classes`` (classes with support below ``min_samples_per_class``) and a ``status`` string
+    that is either ``VALIDATION_NOT_REPRESENTATIVE`` or ``adequate``.
+    """
+    missing = [c for c in class_names if per_class[c]["support"] == 0]
+    thin = [
+        c
+        for c in class_names
+        if 0 < per_class[c]["support"] < min_samples_per_class
+    ]
+    adequate = not missing and not thin
+    return {
+        "split": split_name,
+        "adequate": adequate,
+        "missing_classes": missing,
+        "thin_classes": thin,
+        "status": "adequate" if adequate else VALIDATION_NOT_REPRESENTATIVE,
+        "reason": (
+            f"{split_name} lacks support for {len(missing)} of {len(class_names)} configured classes: {missing}"
+            if missing
+            else (
+                f"{split_name} has {len(thin)} class(es) below {min_samples_per_class} sample(s): {thin}"
+                if thin
+                else f"{split_name} supports all {len(class_names)} configured classes."
+            )
+        ),
+    }
 
 
 def build_scheduler(opt: torch.optim.Optimizer, cfg: dict[str, Any], epochs: int):
@@ -247,6 +288,9 @@ def fit(
             np.concatenate(train_true), np.concatenate(train_pred), class_names
         )
         val = evaluate(model, val_loader, device, class_names, loss_fn)
+        adequacy = validate_split_adequacy(
+            class_names, "val", val["per_class"], min_samples_per_class=1
+        )
         row = {
             "epoch": float(epoch),
             "train_loss": running / seen,
@@ -256,12 +300,18 @@ def fit(
             "val_accuracy": val["accuracy"],
             "val_macro_f1": val["macro_f1"],
             "val_weighted_f1": val["weighted_f1"],
+            "val_adequate": adequacy["adequate"],
+            "val_missing_classes": adequacy["missing_classes"],
+            "val_status": adequacy["status"],
             "lr": opt.param_groups[0]["lr"],
         }
         history.append(row)
         tracker.log_metrics({k: v for k, v in row.items() if k != "epoch"}, step=epoch)
+        # Checkpoint selection is only meaningful when validation can support the metric.
+        # Never select a checkpoint on a validation split that lacks classes.
         current = row[metric_key]
-        improved = current > best_metric + min_delta
+        adequate = bool(adequacy["adequate"])
+        improved = adequate and current > best_metric + min_delta
         if improved:
             best_metric, best_epoch, bad = current, epoch, 0
             save_checkpoint(
@@ -300,7 +350,29 @@ def fit(
             break
 
     if not best_path.is_file():
-        raise TrainingError("Training finished without producing a best checkpoint")
+        # Validation was never adequate, so no validation-macro-F1-based checkpoint was selected.
+        # Fall back to the last checkpoint and mark the run VALIDATION_NOT_REPRESENTATIVE so
+        # downstream stages do not treat it as a validated selection.
+        log.warning(
+            "Validation was never adequate (%s); no validation-based best checkpoint selected. "
+            "Falling back to last checkpoint.",
+            VALIDATION_NOT_REPRESENTATIVE,
+        )
+        save_checkpoint(
+            best_path,
+            {
+                "model_state": model.state_dict(),
+                "model_config": model_config,
+                "class_names": class_names,
+                "epoch": epochs,
+                "metric_name": metric_key,
+                "metric": float("nan"),
+                "validation_not_representative": True,
+                **(extra_state or {}),
+            },
+        )
+        best_metric = float("nan")
+        best_epoch = epochs
     return TrainResult(
         best_epoch=best_epoch,
         best_metric=best_metric,
@@ -312,4 +384,7 @@ def fit(
         epochs_run=len(history),
         duration_s=time.perf_counter() - t0,
         resumed_from_epoch=start_epoch,
+        validation_not_representative=bool(
+            all(not r.get("val_adequate", False) for r in history)
+        ),
     )

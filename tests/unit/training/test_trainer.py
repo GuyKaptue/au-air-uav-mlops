@@ -9,6 +9,7 @@ from uav_mlops.models.model_factory import build_model
 from uav_mlops.tracking.base import NullTracker
 from uav_mlops.training.checkpoint import load_checkpoint
 from uav_mlops.training.trainer import (
+    VALIDATION_NOT_REPRESENTATIVE,
     TrainingError,
     build_optimizer,
     build_scheduler,
@@ -16,6 +17,7 @@ from uav_mlops.training.trainer import (
     fit,
     inverse_frequency_weights,
     predict,
+    validate_split_adequacy,
 )
 from uav_mlops.utils.reproducibility import seed_everything
 
@@ -136,3 +138,29 @@ def test_eval_mode_matches_batch_statistics_regression(prepared_dir, model_cfg, 
     _, vl = _loaders(prepared_dir)
     eval_mode_f1 = evaluate(model, vl, CPU, names)["macro_f1"]
     assert eval_mode_f1 > 0.5, eval_mode_f1
+
+
+def test_validate_split_adequacy_reports_missing_and_thin_classes():
+    names = ["a", "b", "c", "d"]
+    per_class = {
+        "a": {"support": 5},
+        "b": {"support": 0},
+        "c": {"support": 1},
+        "d": {"support": 0},
+    }
+    rep = validate_split_adequacy(names, "val", per_class, min_samples_per_class=2)
+    assert rep["adequate"] is False
+    assert rep["status"] == VALIDATION_NOT_REPRESENTATIVE
+    assert set(rep["missing_classes"]) == {"b", "d"}
+    assert set(rep["thin_classes"]) == {"c"}
+    assert "val" in rep["reason"]
+
+
+def test_validate_split_adequacy_adequate_when_all_present():
+    names = ["a", "b", "c", "d"]
+    per_class = {n: {"support": 3} for n in names}
+    rep = validate_split_adequacy(names, "train", per_class, min_samples_per_class=1)
+    assert rep["adequate"] is True
+    assert rep["status"] == "adequate"
+    assert rep["missing_classes"] == []
+    assert rep["thin_classes"] == []

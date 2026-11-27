@@ -47,11 +47,30 @@ def classification_metrics(y_true: np.ndarray, y_pred: np.ndarray, class_names: 
     f1 = _safe_div(2 * precision * recall, precision + recall)
     present = support > 0
     total = support.sum()
+    # Two documented averaging policies:
+    #   * _supported_classes : mean over classes with ground-truth support > 0 (the historical behavior,
+    #     matches sklearn average="macro" restricted to labels present in y_true).
+    #   * _all_configured_classes : mean over ALL configured classes, assigning 0.0 to any class with
+    #     zero support so an absent class is never silently rewarded.
+    macro_precision_supported = float(precision[present].mean()) if present.any() else 0.0
+    macro_recall_supported = float(recall[present].mean()) if present.any() else 0.0
+    macro_f1_supported = float(f1[present].mean()) if present.any() else 0.0
+    macro_precision_all = float(precision.mean())
+    macro_recall_all = float(recall.mean())
+    macro_f1_all = float(f1.mean())
     return {
         "accuracy": float(tp.sum() / total),
-        "macro_precision": float(precision[present].mean()),
-        "macro_recall": float(recall[present].mean()),
-        "macro_f1": float(f1[present].mean()),
+        # Backward-compatible aliases: the historical macro metrics use the supported-classes policy.
+        "macro_precision": macro_precision_supported,
+        "macro_recall": macro_recall_supported,
+        "macro_f1": macro_f1_supported,
+        # Explicitly named averaging policies.
+        "macro_precision_supported_classes": macro_precision_supported,
+        "macro_recall_supported_classes": macro_recall_supported,
+        "macro_f1_supported_classes": macro_f1_supported,
+        "macro_precision_all_configured_classes": macro_precision_all,
+        "macro_recall_all_configured_classes": macro_recall_all,
+        "macro_f1_all_configured_classes": macro_f1_all,
         "weighted_f1": float((f1 * support).sum() / total),
         "n_samples": int(total),
         "classes_without_support": [class_names[i] for i in np.flatnonzero(~present)],

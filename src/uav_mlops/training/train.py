@@ -15,7 +15,14 @@ from uav_mlops.data.processed import load_dataset_manifest, load_split, verify_p
 from uav_mlops.models.model_factory import build_model, count_parameters, resolve_device
 from uav_mlops.tracking.base import NullTracker, Tracker
 from uav_mlops.training.checkpoint import load_checkpoint
-from uav_mlops.training.trainer import TrainingError, TrainResult, evaluate, fit, inverse_frequency_weights
+from uav_mlops.training.trainer import (
+    TrainingError,
+    TrainResult,
+    evaluate,
+    fit,
+    inverse_frequency_weights,
+    validate_split_adequacy,
+)
 from uav_mlops.utils.config import config_hash
 from uav_mlops.utils.logging import get_logger
 from uav_mlops.utils.reproducibility import environment_info, seed_everything, seed_worker
@@ -119,6 +126,21 @@ def run_training(
     val = evaluate(model, loaders["val"], device, classes)
     tracker.log_metrics({"test_accuracy": test["accuracy"], "test_macro_f1": test["macro_f1"]})
 
+    # Validation adequacy: if validation cannot support the requested eight-class metric,
+    # explicitly flag it and refuse to present validation macro-F1 as a valid basis for
+    # checkpoint selection.
+    val_adequacy = validate_split_adequacy(classes, "val", val["per_class"], min_samples_per_class=1)
+    val_status = val_adequacy["status"]
+    if val_status != "adequate":
+        best_val_metric = None
+        selection_note = (
+            f"Checkpoint selection is VALIDATION_NOT_REPRESENTATIVE: {val_adequacy['reason']} "
+            "No validation-macro-F1-based checkpoint was selected; the last epoch checkpoint is used."
+        )
+    else:
+        best_val_metric = result.best_metric
+        selection_note = None
+
     report = {
         "data_provenance": provenance,
         "note": "Metrics from SYNTHETIC data say nothing about AU-AIR performance."
@@ -127,7 +149,11 @@ def run_training(
         "dataset_fingerprint": manifest["content_fingerprint"],
         "best_epoch": result.best_epoch,
         "selection_metric": result.metric_name,
-        "best_val_metric": result.best_metric,
+        "best_val_metric": best_val_metric,
+        "val_status": val_status,
+        "val_adequacy": val_adequacy,
+        "selection_note": selection_note,
+        "validation_not_representative": result.validation_not_representative or val_status != "adequate",
         "epochs_run": result.epochs_run,
         "stopped_early": result.stopped_early,
         "resumed_from_epoch": result.resumed_from_epoch,

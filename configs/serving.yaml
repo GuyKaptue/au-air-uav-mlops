@@ -1,0 +1,8 @@
+serving:
+  model_path: outputs/onnx/model_fp32.onnx      # overridden by env UAV_MODEL_PATH
+  host: 0.0.0.0
+  port: 8000
+  max_upload_bytes: 5242880        # 5 MiB
+  max_image_side_px: 4096          # reject decompression-bomb style inputs
+  intra_op_threads: 1
+  verify_model_hash: true

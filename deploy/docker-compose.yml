@@ -1,0 +1,16 @@
+# Local run of the inference image. The model is baked into the image (see deploy/model/README.md).
+services:
+  inference:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: au-air-uav-mlops-inference:0.1.0
+    ports:
+      - "8000:8000"
+    environment:
+      UAV_MODEL_PATH: /models/model.onnx
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true

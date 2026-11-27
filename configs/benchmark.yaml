@@ -1,0 +1,10 @@
+benchmark:
+  provider: CPUExecutionProvider
+  intra_op_threads: 1       # fixed so results are comparable; also reported with the CPU flags
+  batch_sizes: [1, 8]
+  warmup_iterations: 20
+  measure_iterations: 200
+  repeats: 3
+  memory_runs: 20
+  output_dir: outputs/benchmarks
+  scope_note: Host-machine benchmark. NOT representative of UAV/embedded hardware.

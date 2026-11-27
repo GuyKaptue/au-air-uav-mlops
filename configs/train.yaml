@@ -1,0 +1,21 @@
+# Training run. Values are engineering defaults (D-06), not tuned on AU-AIR.
+train:
+  seed: 42
+  deterministic: true
+  device: auto                    # auto | cpu | cuda
+  epochs: 20
+  batch_size: 64
+  num_workers: 0
+  optimizer: {name: adamw, lr: 1.0e-3, weight_decay: 1.0e-4}
+  scheduler: {name: cosine, min_lr: 1.0e-5}
+  class_weights: inverse_frequency  # none | inverse_frequency
+  augment: true
+  early_stopping: {metric: val_macro_f1, patience: 5, min_delta: 0.0}
+  checkpoint_dir: outputs/checkpoints
+  processed_dir: data/processed
+  run_name: baseline
+  mlflow:
+    enabled: true
+    tracking_uri: sqlite:///outputs/mlflow/mlflow.db
+    artifact_root: outputs/mlflow/artifacts
+    experiment: au-air-uav-mlops

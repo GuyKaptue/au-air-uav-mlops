@@ -1,0 +1,97 @@
+# GitLab CI definition. NOT VALIDATED on a GitLab runner (none available in the authoring environment);
+# only local YAML syntax and structure checks were run. Real AU-AIR training is a manual, separate job.
+stages: [validate, lint, unit, integration, model, gates, package, deploy-smoke]
+
+default:
+  image: python:3.12-slim
+  cache:
+    key: pip-$CI_COMMIT_REF_SLUG
+    paths: [.cache/pip]
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  UAV_SYN: "$CI_PROJECT_DIR/.synthetic"
+
+.setup: &setup
+  before_script:
+    - pip install -e ".[train,dev]"
+
+validate:config:
+  stage: validate
+  <<: *setup
+  script:
+    - python -c "from uav_mlops.pipeline import load_configs; load_configs([])"
+
+lint:
+  stage: lint
+  <<: *setup
+  script:
+    - ruff check src tests
+    - ruff format --check src tests
+
+unit:
+  stage: unit
+  <<: *setup
+  script:
+    - python -m pytest tests/unit tests/deployment -q --junitxml=report-unit.xml
+  artifacts:
+    when: always
+    reports: {junit: report-unit.xml}
+
+integration:synthetic:
+  stage: integration
+  <<: *setup
+  script:
+    - python -m pytest tests/integration -q --junitxml=report-int.xml
+  artifacts:
+    when: always
+    reports: {junit: report-int.xml}
+
+model:synthetic-pipeline:
+  stage: model
+  <<: *setup
+  script:
+    - make synthetic-pipeline SYN=$UAV_SYN
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths: [.synthetic/outputs/reports, .synthetic/outputs/metrics]
+  allow_failure:
+    exit_codes: 1   # exit 1 = quality gates failed on SYNTHETIC data (expected); other codes fail the job
+
+gates:check:
+  stage: gates
+  needs: ["model:synthetic-pipeline"]
+  script:
+    - test -f .synthetic/outputs/metrics/gate_report.json
+  allow_failure: true
+
+package:build:
+  stage: package
+  script:
+    - pip install build && python -m build
+  artifacts: {paths: [dist/], expire_in: 7 days}
+
+package:docker:
+  stage: package
+  image: docker:27
+  services: [docker:27-dind]
+  script:
+    - docker build -f deploy/Dockerfile -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA .
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+deploy-smoke:serve:
+  stage: deploy-smoke
+  <<: *setup
+  script:
+    - python -m pytest tests/deployment -q
+
+# Full real-data training: manual, needs AU-AIR files provisioned on the runner (docs/operations/dataset_placement.md)
+train:auair-full:
+  stage: model
+  when: manual
+  <<: *setup
+  script:
+    - make dataset-verify && make pipeline reports
+  artifacts: {paths: [outputs/reports, outputs/metrics], expire_in: 30 days}

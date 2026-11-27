@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> trained: train
+  trained --> exported: export + parity
+  exported --> quantized: calibrate on train split only
+  quantized --> evaluated: clear + perturbed test
+  evaluated --> candidate: register
+  candidate --> production: all gates pass and checksums match
+  candidate --> candidate: gate fails or missing metric

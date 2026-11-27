@@ -1,0 +1,12 @@
+quantization:
+  method: static           # static (QDQ, calibrated) | dynamic   (D-08)
+  format: QDQ
+  per_channel: true
+  weight_type: QInt8
+  activation_type: QUInt8
+  calibrate_method: MinMax
+  calibration:
+    split: train           # MUST be train; test/val calibration is refused
+    n_samples: 128
+    seed: 42
+  output_dir: outputs/onnx

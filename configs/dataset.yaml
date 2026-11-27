@@ -1,0 +1,62 @@
+# Dataset acquisition, parsing, preprocessing and splitting (AU-AIR).
+# All relative paths resolve against the repository root.
+dataset:
+  name: au-air
+  version: "v1"
+  paths:
+    raw_dir: data/raw                      # user-provided AU-AIR files (never committed, READ-ONLY)
+    images_dir: data/interim/images        # frames extracted from the raw archive (see frame_subset manifest)
+    annotations_file: data/raw/auair2019annotations.zip   # .json or .zip containing the JSON
+    processed_dir: data/processed
+    manifests_dir: data/manifests
+    sample_dir: data/sample_auair
+  source:
+    page: https://bozcani.github.io/auairdataset
+    paper_doi: 10.1109/ICRA40945.2020.9196845
+    license_note: >-
+      Dataset page states CC-BY (version not stated); a third-party report says the annotation JSON's
+      `licenses` block lists NC licenses. UNRESOLVED - inspect the downloaded file. Attribution to
+      Bozcan & Kayacan (ICRA 2020) is required.
+  expected_counts:                         # documented values; the audit reports the measured ones
+    frames: 32823
+    instances: 132034
+  classes:                                 # canonical project order; mapping is done BY NAME
+    - human
+    - car
+    - truck
+    - van
+    - motorbike
+    - bicycle
+    - bus
+    - trailer
+  class_aliases:                           # normalised lower-case file names -> canonical names
+    person: human
+    bike: bicycle
+  grouping:
+    regex: '^(?:frame_)?(\d{14})'      # video id from file name; VERIFIED on the real annotation file (8 groups)
+    require_all_frames_grouped: true
+  crop:
+    size: 96                               # PROVISIONAL (D-03)
+    context_margin: 0.15                   # extra context per side as a fraction of the box's longer side
+    min_box_side_px: 8                     # reject boxes whose shorter side is smaller than this
+    min_visible_fraction: 0.6              # fraction of the box that must lie inside the image
+    resample: bilinear
+  split:
+    strategy: group_by_video
+    fractions: {train: 0.6, val: 0.1, test: 0.3}
+    seed: 42
+    require_all_classes_in_every_split: true
+    min_samples_per_class_per_split: 20     # a split with 1 sample of a class gives a meaningless per-class metric
+  # Frame subset actually extracted from the raw image archive (see data/manifests/frame_subset.json).
+  # Rare-class-enriched on purpose: a uniform subset of AU-AIR is ~78% car and would leave motorbike/bicycle
+  # with a handful of instances, so no metric on them would be stable.
+  subset:
+    frame_budget: 1400
+    seed: 42
+    targets: {motorbike: 260, bicycle: 400, bus: 300, trailer: 400, human: 400, van: 500, truck: 600}
+  prepare:
+    # The annotation file describes 32,823 frames while only `subset.frame_budget` frames are extracted, so the
+    # missing-image guard (which exists to catch a truncated download) is disabled deliberately here. The manifest
+    # records `rejected.image_missing` so the gap stays visible instead of being silently absorbed.
+    max_missing_image_fraction: 1.0
+  hash_images: false                       # hashing 2.2 GB of images is optional; `dataset verify --hash-images`

@@ -1,0 +1,104 @@
+{
+  "annotations": {
+    "annotations_file_sha256": "3bc6bf049e3430f450ac7bf6933695fe7abc4ce491c31a28c48351c8c86f1ceb",
+    "category_mapping": {
+      "Bicycle": "bicycle",
+      "Bus": "bus",
+      "Car": "car",
+      "Human": "human",
+      "Motorbike": "motorbike",
+      "Trailer": "trailer",
+      "Truck": "truck",
+      "Van": "van"
+    },
+    "class_counts": {
+      "bicycle": 1128,
+      "bus": 729,
+      "car": 102581,
+      "human": 5152,
+      "motorbike": 318,
+      "trailer": 2537,
+      "truck": 9540,
+      "van": 9992
+    },
+    "data_provenance": "real",
+    "duplicate_image_names": 0,
+    "expected_counts": {
+      "frames": 32823,
+      "instances": 132034
+    },
+    "file_categories": [
+      "Human",
+      "Car",
+      "Truck",
+      "Van",
+      "Motorbike",
+      "Bicycle",
+      "Bus",
+      "Trailer"
+    ],
+    "frames_per_group": {
+      "UNGROUPED": 32823
+    },
+    "frames_ungrouped": 32823,
+    "frames_without_size": 0,
+    "frames_without_valid_boxes": 3,
+    "key_variants_used": {
+      "bbox": "bbox",
+      "image_height": "image_height",
+      "image_name": "image_name",
+      "image_width": "image_width:"
+    },
+    "license_block_in_file": [
+      {
+        "id": 1,
+        "name": "Attribution-NonCommercial-ShareAlike License",
+        "url": "http://creativecommons.org/licenses/by-nc-sa/2.0/"
+      },
+      {
+        "id": 2,
+        "name": "Attribution-NonCommercial License",
+        "url": "http://creativecommons.org/licenses/by-nc/2.0/"
+      }
+    ],
+    "matches_documented_frame_count": true,
+    "matches_documented_instance_count": false,
+    "n_boxes_in_file": 132031,
+    "n_boxes_valid": 131977,
+    "n_frames": 32823,
+    "n_groups": 0,
+    "rejected_boxes": {
+      "non_positive_size": 54
+    },
+    "telemetry_keys": [
+      "altitude",
+      "angle_phi",
+      "angle_psi",
+      "angle_theta",
+      "latitude",
+      "linear_x",
+      "linear_y",
+      "linear_z",
+      "longtitude",
+      "platform",
+      "time"
+    ],
+    "top_level_keys": [
+      "annotations",
+      "categories",
+      "info",
+      "licenses"
+    ]
+  },
+  "layout": {
+    "annotations_file": "/mnt/user-data/attachments/5d4f987e-eda0-55b6-b532-6a2fbb0467ab/f3c8223e-annotations.json",
+    "expected_frames": 32823,
+    "images_dir": "/nonexistent",
+    "n_images": 0,
+    "ok": false,
+    "problems": [
+      "Images directory not found: /nonexistent"
+    ]
+  },
+  "status": "audited"
+}

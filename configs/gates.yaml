@@ -1,0 +1,31 @@
+# Promotion gates. ALL thresholds are PROPOSED starting values with a stated rationale. They have NOT been validated
+# on real AU-AIR results and must be re-derived from a real baseline before being treated as acceptance criteria.
+gates:
+  status: PROPOSED_NOT_VALIDATED
+  min_clear_macro_f1:
+    threshold: 0.70
+    justification: Placeholder floor for an 8-class crop classifier under class imbalance; macro-F1 is used because accuracy hides rare-class failure. Re-derive from the real baseline.
+  min_worst_condition_macro_f1:
+    threshold: 0.50
+    justification: The model must stay usable under the harshest configured perturbation. Re-derive after the real robustness run.
+  max_degradation_drop:
+    threshold: 0.30
+    justification: Largest tolerated macro-F1 loss from clear to the worst perturbation (absolute points).
+  max_parity_excess:
+    threshold: 0.0
+    justification: ONNX must satisfy |diff| <= atol + rtol*|ref| on every logit (excess <= 0); tolerances live in export.yaml.
+  min_prediction_agreement:
+    threshold: 1.0
+    justification: ONNX and PyTorch must pick the same class on every parity input.
+  max_quant_macro_f1_drop:
+    threshold: 0.05
+    justification: INT8 may cost at most 5 macro-F1 points versus FP32 on the clear split; typical engineering budget, unvalidated.
+  max_p95_latency_ms:
+    threshold: 50.0
+    justification: Host-machine batch-1 budget chosen only to catch gross regressions; NOT a UAV real-time requirement.
+  max_model_size_mb:
+    threshold: 20.0
+    justification: Keeps the artifact small enough for edge storage; MobileNetV3-Small FP32 is ~6 MB at 96 px inputs.
+  require_artifact_integrity:
+    threshold: true
+    justification: Every artifact referenced by the decision must hash to its recorded SHA-256.

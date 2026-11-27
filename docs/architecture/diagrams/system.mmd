@@ -1,0 +1,13 @@
+flowchart LR
+  A[AU-AIR raw files<br/>user supplied] --> B[dataset audit/prepare<br/>crops, video-grouped splits, SHA-256]
+  B --> C[train<br/>MobileNetV3 / ResNet18]
+  C --> D[export ONNX<br/>opset 18, dynamic batch]
+  D --> E[parity vs PyTorch]
+  D --> F[INT8 static QDQ / dynamic]
+  E --> G[benchmark + robustness]
+  F --> G
+  G --> H{quality gates}
+  H -- pass --> I[registry: production]
+  H -- fail --> J[stays candidate, exit 1]
+  I --> K[FastAPI + ONNX Runtime]
+  C -.-> M[(MLflow SQLite)]

@@ -1,0 +1,14 @@
+export:
+  opset: 18                 # dynamo exporter; ORT quantization needs >= 10 (official docs)
+  exporter: dynamo          # dynamo | legacy (legacy = TorchScript exporter; explicit opt-in only, D-07)
+  dynamic_batch: true
+  input_name: images
+  output_name: logits
+  output_dir: outputs/onnx
+  parity:
+    # PROPOSED. allclose criterion |diff| <= atol + rtol*|ref|. Observed relative drift on synthetic-trained models
+    # was ~4e-5 with logits up to ~135, so rtol 1e-3 leaves ~25x headroom; re-validate on real checkpoints.
+    atol: 1.0e-4
+    rtol: 1.0e-3
+    min_agreement: 1.0       # fraction of samples with identical argmax between PyTorch and ONNX Runtime
+    n_random_inputs: 16

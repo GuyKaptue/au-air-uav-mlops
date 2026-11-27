@@ -1,0 +1,8 @@
+flowchart TB
+  subgraph Image["Docker image (no PyTorch)"]
+    U[uvicorn] --> S[FastAPI app]
+    S --> O[ONNX Runtime]
+  end
+  V[(model volume<br/>model_fp32.onnx + .meta.json)] --> O
+  P[probes: startup, readiness /readyz, liveness /healthz] --> S
+  K[Kubernetes Deployment + Service<br/>NOT VALIDATED] --> Image

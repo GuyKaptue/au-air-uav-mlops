@@ -1,0 +1,22 @@
+# Pinned runtime lock for the inference image (generated from a clean venv: pip freeze). No PyTorch.
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+fastapi==0.165.0
+flatbuffers==25.12.19
+h11==0.16.0
+idna==3.20
+numpy==2.5.3
+onnxruntime==1.29.0
+opentelemetry-api==1.45.2
+packaging==26.3
+pillow==12.3.0
+protobuf==7.36.2
+pydantic==2.13.5
+pydantic_core==2.46.5
+python-multipart==0.0.32
+starlette==1.10.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+uvicorn==0.54.0

@@ -1,0 +1,12 @@
+# Deterministic image perturbations. These are CONTROLLED STRESS TESTS on image crops, not a physical UAV simulator.
+evaluation:
+  seed: 1234
+  batch_size: 64
+  conditions:
+    clear: {}
+    low_light: {gain: 0.45}             # linear intensity scaling (underexposure approximation)
+    low_contrast: {factor: 0.5}         # I' = mean + factor*(I - mean)
+    fog_haze: {transmission: 0.65, airlight: 210}   # I' = t*I + (1-t)*A  (single-scattering model, uniform t)
+    motion_blur: {length: 7, axis: horizontal}      # 1-D box kernel; crude approximation of linear camera motion
+    sensor_noise: {sigma: 18.0}         # additive i.i.d. Gaussian in 8-bit units; ignores real sensor noise structure
+  output_dir: outputs/metrics

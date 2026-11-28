@@ -14,12 +14,15 @@ def build_model(model_cfg: dict[str, Any]) -> Classifier:
     require_keys(model_cfg, ["name", "num_classes", "input_size", "normalization"], "model config")
     norm = model_cfg["normalization"]
     require_keys(norm, ["mean", "std"], "model.normalization")
+    # `bn_momentum: null` in YAML means the cumulative moving average (see backbone.set_bn_momentum); float() would
+    # turn that explicit "cumulative" into a crash, so the None case is passed through unchanged.
+    bn_momentum = model_cfg.get("bn_momentum")
     backbone = build_backbone(
         model_cfg["name"],
         int(model_cfg["num_classes"]),
         bool(model_cfg.get("pretrained", False)),
         float(model_cfg.get("dropout", 0.2)),
-        float(model_cfg.get("bn_momentum", 0.1)),
+        None if bn_momentum is None else float(bn_momentum),
     )
     return Classifier(backbone, list(norm["mean"]), list(norm["std"]))
 

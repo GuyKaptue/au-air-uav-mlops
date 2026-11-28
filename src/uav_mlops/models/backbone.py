@@ -29,13 +29,24 @@ class Classifier(nn.Module):
         return self.backbone((x - self.mean) / self.std)
 
 
-def set_bn_momentum(module: nn.Module, momentum: float) -> int:
+def set_bn_momentum(module: nn.Module, momentum: float | None) -> int:
     """Set the momentum of every BatchNorm layer; return how many layers were changed.
 
-    torchvision's MobileNetV3 builds its BatchNorm layers with momentum=0.01. Running statistics then barely move in
-    a short run, so eval-mode (and therefore ONNX/serving) outputs are wrong even though train-mode accuracy is fine
-    (observed: val accuracy 0.92 with batch statistics vs macro-F1 0.03 in eval mode after 30 epochs on a small set).
+    ``momentum=None`` selects PyTorch's *cumulative* moving average: after N steps the stored statistic is the exact
+    mean over the N batches seen, so it converges within a single epoch however few batches that epoch contains.
+    A numeric momentum instead uses an exponential moving average with a fixed memory of ``1/momentum`` steps.
+
+    This matters because torchvision's MobileNetV3 builds its BatchNorm layers with momentum=0.01, and the running
+    statistics are what eval mode, ONNX export and serving use. Measured on the 120-crop synthetic fixture (8
+    optimiser steps per epoch) with an identical weight trajectory: momentum=0.1 left eval-mode validation macro-F1
+    at chance (0.0278, one class predicted for every sample) for the first SIX epochs, while the same weights scored
+    0.76-0.86 when normalised with current-batch statistics and 0.79 after one recalibration pass. Cumulative
+    averaging reached 0.70 from epoch 1 and the same best value (0.9571) as the exponential average. Early stopping
+    with ``patience=5`` therefore killed a run that was learning perfectly well, which is why the cumulative average
+    is the project default for these short runs.
     """
+    if momentum is not None and not 0.0 < momentum <= 1.0:
+        raise ModelConfigError(f"bn_momentum must be in (0, 1] or None for cumulative, got {momentum}")
     n = 0
     for m in module.modules():
         if isinstance(m, nn.modules.batchnorm._BatchNorm):
@@ -45,11 +56,13 @@ def set_bn_momentum(module: nn.Module, momentum: float) -> int:
 
 
 def build_backbone(
-    name: str, num_classes: int, pretrained: bool = False, dropout: float = 0.2, bn_momentum: float = 0.1
+    name: str,
+    num_classes: int,
+    pretrained: bool = False,
+    dropout: float = 0.2,
+    bn_momentum: float | None = None,
 ) -> nn.Module:
     net = _build_backbone(name, num_classes, pretrained, dropout)
-    if not 0.0 < bn_momentum <= 1.0:
-        raise ModelConfigError(f"bn_momentum must be in (0, 1], got {bn_momentum}")
     set_bn_momentum(net, bn_momentum)
     return net
 

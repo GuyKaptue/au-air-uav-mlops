@@ -5,7 +5,10 @@ model:
   input_size: 96                  # must equal dataset.crop.size (checked at train time)
   pretrained: false               # true needs a weight download (blocked in the build environment)
   dropout: 0.2
-  bn_momentum: 0.1                # torchvision MobileNetV3 default 0.01 leaves eval-mode BN stats stale (see backbone.py)
+  bn_momentum: null                # null = cumulative moving average (see models/backbone.py for the measurements)
+                                   # that justify it; torchvision's MobileNetV3 default 0.01 leaves eval-mode BN
+                                   # statistics stale for the whole run, and a numeric value is an EMA with a
+                                   # 1/value-step memory, which needs many steps per epoch to converge.
   normalization:
     mean: [0.485, 0.456, 0.406]   # ImageNet statistics; a convention, not fitted to AU-AIR
     std: [0.229, 0.224, 0.225]

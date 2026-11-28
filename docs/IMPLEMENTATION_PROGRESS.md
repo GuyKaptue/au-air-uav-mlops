@@ -39,9 +39,14 @@ Last updated: 2026-11-23. Only items backed by an executed check are marked done
 
 - **BatchNorm finding (real bug class, fixed):** torchvision MobileNetV3 uses BN momentum 0.01. After 30 epochs on a small
   set, eval-mode macro-F1 was 0.028 (single-class output) while the same weights scored 0.92 accuracy with batch
-  statistics. Eval mode is what ONNX export and serving use. Added `bn_momentum` (default 0.1): 30 epochs -> 0.865.
-  Also: 24 optimizer steps are too few for BN to settle at any momentum, so trainer tests use >=100 steps. First attempt
-  to explain it (momentum alone) was incomplete; the step budget mattered too.
+  statistics. Eval mode is what ONNX export and serving use. A first fix raised `bn_momentum` to 0.1 (30 epochs -> 0.865),
+  which still left eval mode at chance for the FIRST SIX epochs of a short run: with 8 optimiser steps per epoch the
+  exponential average has not converged, and `patience: 5` early stopping killed a run that was learning normally
+  (`best_epoch=1`, `clear_macro_f1=0.0278`). BatchNorm statistics now use the cumulative moving average
+  (`bn_momentum: null`): the same fixture reaches 0.704 from epoch 1 and the same best value (0.9571), and the pipeline
+  gate goes 0.0278 -> 0.8775. Measured in `docs/reports/batchnorm_diagnostic_report.md`.
+  Also: 24 optimizer steps are too few for BN to settle at any momentum, so trainer tests use >=100 steps.
+
 - A test assertion I wrote in `test_train.py` was vacuous (a set OR'd with itself); replaced with a real check.
 - All trainer results are from SYNTHETIC separable shapes. They demonstrate the machinery, not AU-AIR accuracy.
 

@@ -306,7 +306,12 @@ def fit(
             "lr": opt.param_groups[0]["lr"],
         }
         history.append(row)
-        tracker.log_metrics({k: v for k, v in row.items() if k != "epoch"}, step=epoch)
+        # The history row also carries non-scalar diagnostics (missing-class lists, status strings) for the JSON
+        # report. Trackers accept metrics only, so filter to real numbers here instead of coercing a list to float.
+        tracker.log_metrics(
+            {k: float(v) for k, v in row.items() if isinstance(v, (int, float))},
+            step=epoch,
+        )
         # Checkpoint selection is only meaningful when validation can support the metric.
         # Never select a checkpoint on a validation split that lacks classes.
         current = row[metric_key]

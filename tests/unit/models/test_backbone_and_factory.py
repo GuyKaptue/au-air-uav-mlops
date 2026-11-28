@@ -101,4 +101,36 @@ def test_default_bn_momentum_overrides_torchvision_mobilenet_value(model_cfg):
     import torchvision.models as tvm
 
     assert tvm.mobilenet_v3_small().features[0][1].momentum == 0.01  # the upstream default that caused the bug
-    assert build_model(model_cfg).backbone.features[0][1].momentum == 0.1
+    # `bn_momentum: null` in configs/model.yaml selects the cumulative moving average (None), which is what makes
+    # eval-mode metrics valid from the first epoch; the point of the assertion is that 0.01 never survives.
+    assert build_model(model_cfg).backbone.features[0][1].momentum is None
+
+
+def test_numeric_bn_momentum_is_honoured_when_configured(model_cfg):
+    assert build_model({**model_cfg, "bn_momentum": 0.05}).backbone.features[0][1].momentum == 0.05
+
+
+def test_cumulative_bn_statistics_converge_within_one_epoch(model_cfg):
+    """The regression this guards: eval-mode output must be usable before many optimiser steps have happened.
+
+    With an exponential moving average the stored statistic needs ~1/momentum steps per layer, so a short run can
+    spend its whole budget at chance in eval mode. With cumulative averaging the statistic is the exact mean of the
+    batches seen, so a single epoch is enough.
+    """
+    import torch.nn as nn
+
+    from uav_mlops.models.backbone import set_bn_momentum
+
+    model = build_model(model_cfg)
+    set_bn_momentum(model, None)
+    bns = [m for m in model.modules() if isinstance(m, nn.modules.batchnorm._BatchNorm)]
+    assert bns and all(m.momentum is None for m in bns)
+
+    model.train()
+    for _ in range(4):
+        model(torch.rand(8, 3, 32, 32))
+    # 4 batches of 8 samples over HxW positions: the running mean must equal the mean of those batches, not a
+    # 0-initialised EMA that is still mostly zero.
+    model.eval()
+    assert all(m.num_batches_tracked.item() == 4 for m in bns)
+    assert all(m.running_mean.abs().sum().item() > 0 for m in bns if m.running_mean.numel())

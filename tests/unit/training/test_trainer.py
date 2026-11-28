@@ -65,11 +65,18 @@ def test_best_checkpoint_corresponds_to_best_epoch(prepared_dir, model_cfg, trai
 
 def test_early_stopping_triggers_when_nothing_improves(prepared_dir, model_cfg, train_cfg, tmp_path):
     train_cfg["epochs"] = 10
-    train_cfg["optimizer"]["lr"] = 0.0  # weights never change -> metric never improves after epoch 1
+    train_cfg["optimizer"]["lr"] = 0.0  # no weight updates
     train_cfg["scheduler"] = {"name": "none"}
     train_cfg["early_stopping"] = {"metric": "val_macro_f1", "patience": 2, "min_delta": 0.0}
     res, _ = _fit(prepared_dir, model_cfg, train_cfg, tmp_path)
-    assert res.stopped_early and res.epochs_run == 3 and res.best_epoch == 1
+    # lr=0 freezes the WEIGHTS, not the model's function: BatchNorm running statistics are buffers that the forward
+    # pass keeps updating, so eval-mode macro-F1 can still improve for the first few epochs while they converge. The
+    # contract under test is therefore the stopping rule itself -- fire `patience` epochs after the last improvement
+    # and stop before the epoch budget is exhausted -- not a hard-coded epoch number.
+    assert res.stopped_early
+    assert res.epochs_run == res.best_epoch + 2  # patience=2
+    assert res.epochs_run < train_cfg["epochs"]
+
 
 
 def test_resume_continues_from_saved_epoch(prepared_dir, model_cfg, train_cfg, tmp_path):
@@ -138,6 +145,32 @@ def test_eval_mode_matches_batch_statistics_regression(prepared_dir, model_cfg, 
     _, vl = _loaders(prepared_dir)
     eval_mode_f1 = evaluate(model, vl, CPU, names)["macro_f1"]
     assert eval_mode_f1 > 0.5, eval_mode_f1
+
+
+def test_eval_mode_is_usable_from_the_first_epoch(prepared_dir, model_cfg, train_cfg, tmp_path):
+    """Regression for the defect that killed short runs: early stopping read a metric that was not yet meaningful.
+
+    BatchNorm's running statistics are an exponential moving average of the batches seen, so with momentum=0.1 a
+    layer needs ~1/momentum optimiser steps before eval mode sees anything close to the real distribution. Measured
+    on this fixture with an otherwise identical run: eval mode predicted ONE class for every validation sample for
+    the first six epochs (macro-F1 0.0278) while the same weights scored 0.76-0.86 with current-batch statistics.
+    `early_stopping: {patience: 5}` therefore terminated the run at epoch 6, i.e. before the model was ever given a
+    chance. With the cumulative average (the project default) the statistics are exact after one epoch.
+
+    The assertion is on the degenerate-predictor signature rather than a tight F1 floor: a model that outputs one
+    class for everything cannot be selected, ranked, or compared, whatever its score happens to be.
+    """
+    train_cfg.update(epochs=1, batch_size=16)
+    res, names = _fit(prepared_dir, model_cfg, train_cfg, tmp_path)
+    model = build_model(model_cfg)
+    model.load_state_dict(load_checkpoint(res.best_checkpoint)["model_state"])
+    _, vl = _loaders(prepared_dir)
+    y_true, y_pred, _ = predict(model, vl, CPU)
+    distinct = len(set(y_pred.tolist()))
+    assert distinct > 1, f"eval mode collapsed to a constant predictor after 1 epoch (macro-F1 {res.best_metric})"
+    assert res.best_metric > 0.25, res.best_metric
+    assert len(set(y_true.tolist())) == len(names)  # the val split does contain every class
+
 
 
 def test_validate_split_adequacy_reports_missing_and_thin_classes():
